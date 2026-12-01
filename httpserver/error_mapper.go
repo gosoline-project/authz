@@ -1,8 +1,4 @@
-// Package authzhttp integrates typed authorization with HTTP routes.
-//
-// Authentication middleware should place the subject in the HTTP request
-// context with authz.WithSubject. Configure ErrorMapper with the HTTP server's
-// error handling middleware to map authorization denials to HTTP 403.
+// Package authzhttp provides HTTP integration for authz.
 package authzhttp
 
 import (
