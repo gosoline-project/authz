@@ -40,6 +40,67 @@ func WithConsistencyTokenCodec(decode func(string) string, encode func(string) s
 	}
 }
 
+// Consistency manages request consistency tokens. Construct it with
+// NewConsistency and reuse it across requests.
+type Consistency struct {
+	codec consistencyTokenCodec
+}
+
+// NewConsistency configures consistency-token handling once for a handler or adapter.
+func NewConsistency(options ...ConsistencyOption) *Consistency {
+	consistency := &Consistency{codec: consistencyTokenCodec{
+		decode: func(token string) string { return token },
+		encode: func(token string) string { return token },
+	}}
+	for _, option := range options {
+		if option != nil {
+			option(&consistency.codec)
+		}
+	}
+
+	return consistency
+}
+
+// ConsistencyRequest carries the prepared request and response writer for one handler call.
+type ConsistencyRequest struct {
+	Writer  http.ResponseWriter
+	Request *http.Request
+	base    *consistencyTokenResponseWriter
+}
+
+// Begin installs request-local token state and wraps the response writer to
+// publish the token before commit. Use the returned request and writer to run
+// the handler, then call Finish. Adapters whose writers stage a status must
+// forward WriteHeader to the returned writer only when committing the response,
+// not when recording the staged status.
+func (c *Consistency) Begin(writer http.ResponseWriter, request *http.Request) ConsistencyRequest {
+	incomingWireToken := request.Header.Get(consistencyTokenHeader)
+	initialToken := ""
+	if incomingWireToken != "" {
+		initialToken = c.codec.decode(incomingWireToken)
+	}
+	ctx := authz.WithConsistencyToken(request.Context(), initialToken)
+	base := &consistencyTokenResponseWriter{
+		ResponseWriter:    writer,
+		context:           ctx,
+		initialToken:      initialToken,
+		incomingWireToken: incomingWireToken,
+		codec:             &c.codec,
+	}
+
+	return ConsistencyRequest{
+		Writer:  wrapConsistencyTokenResponseWriter(base),
+		Request: request.WithContext(ctx),
+		base:    base,
+	}
+}
+
+// Finish publishes token headers for a response the handler has not committed.
+// It does not write a status, so outer middleware can still render an error.
+func (r ConsistencyRequest) Finish() {
+	r.base.finish()
+}
+
 // ConsistencyMiddleware installs opaque consistency-token state on each request
 // and publishes a changed token before the response is committed.
 // By default, X-Consistency-Token values pass through without encoding or expiry.
@@ -47,36 +108,12 @@ func WithConsistencyTokenCodec(decode func(string) string, encode func(string) s
 // If the handler returns without committing a response, the middleware populates
 // headers without writing a status, so outer middleware can still render an error.
 func ConsistencyMiddleware(next http.Handler, options ...ConsistencyOption) http.Handler {
-	codec := consistencyTokenCodec{
-		decode: func(token string) string { return token },
-		encode: func(token string) string { return token },
-	}
-	for _, option := range options {
-		if option != nil {
-			option(&codec)
-		}
-	}
+	consistency := NewConsistency(options...)
 
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		incomingWireToken := request.Header.Get(consistencyTokenHeader)
-		initialToken := ""
-		if incomingWireToken != "" {
-			initialToken = codec.decode(incomingWireToken)
-		}
-		ctx := authz.WithConsistencyToken(request.Context(), initialToken)
-		request = request.WithContext(ctx)
-
-		base := &consistencyTokenResponseWriter{
-			ResponseWriter:    writer,
-			context:           ctx,
-			initialToken:      initialToken,
-			incomingWireToken: incomingWireToken,
-			codec:             &codec,
-		}
-		responseWriter := wrapConsistencyTokenResponseWriter(base)
-
-		next.ServeHTTP(responseWriter, request)
-		base.finish()
+		prepared := consistency.Begin(writer, request)
+		next.ServeHTTP(prepared.Writer, prepared.Request)
+		prepared.Finish()
 	})
 }
 
