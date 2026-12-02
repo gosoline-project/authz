@@ -70,7 +70,9 @@ type ConsistencyRequest struct {
 
 // Begin installs request-local token state and wraps the response writer to
 // publish the token before commit. Use the returned request and writer to run
-// the handler, then call Finish.
+// the handler, then call Finish. Adapters whose writers stage a status must
+// forward WriteHeader to the returned writer only when committing the response,
+// not when recording the staged status.
 func (c *Consistency) Begin(writer http.ResponseWriter, request *http.Request) ConsistencyRequest {
 	incomingWireToken := request.Header.Get(consistencyTokenHeader)
 	initialToken := ""

@@ -67,6 +67,8 @@ func TestConsistencyBeginIsolatesTokenStateAndFinishesStagedResponse(t *testing.
 	if got := authz.ConsistencyToken(first.Request.Context()); got != "first" {
 		t.Errorf("first request token = %q, want first", got)
 	}
+	staged.WriteHeader(http.StatusAccepted)
+	authz.SetConsistencyToken(first.Request.Context(), "late")
 	first.Finish()
 	staged.WriteHeader(http.StatusBadGateway)
 	staged.WriteHeaderNow()
@@ -74,8 +76,8 @@ func TestConsistencyBeginIsolatesTokenStateAndFinishesStagedResponse(t *testing.
 	if got := firstResponse.Code; got != http.StatusBadGateway {
 		t.Errorf("first response status = %d, want %d", got, http.StatusBadGateway)
 	}
-	if got := firstResponse.Result().Header.Get("X-Consistency-Token"); got != "opaque:first" {
-		t.Errorf("first response token = %q, want opaque:first", got)
+	if got := firstResponse.Result().Header.Get("X-Consistency-Token"); got != "encoded:late" {
+		t.Errorf("first response token = %q, want encoded:late", got)
 	}
 	if got := secondResponse.Result().Header.Get("X-Consistency-Token"); got != "encoded:updated" {
 		t.Errorf("second response token = %q, want encoded:updated", got)
