@@ -1,4 +1,4 @@
-// Package authzhttp provides HTTP integration for authz errors.
+// Package authzhttp provides HTTP integration for authz.
 package authzhttp
 
 import (
