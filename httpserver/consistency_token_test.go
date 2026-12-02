@@ -44,6 +44,44 @@ func (writer *deferredStatusWriter) WriteHeaderNow() {
 	writer.ResponseWriter.WriteHeader(writer.statusCode)
 }
 
+func TestConsistencyBeginIsolatesTokenStateAndFinishesStagedResponse(t *testing.T) {
+	t.Parallel()
+
+	consistency := authzhttp.NewConsistency(consistencyTokenCodec())
+	firstRequest := httptest.NewRequest(http.MethodGet, "/", nil)
+	firstRequest.Header.Set("X-Consistency-Token", "opaque:first")
+	firstResponse := httptest.NewRecorder()
+	staged := &deferredStatusWriter{ResponseWriter: firstResponse}
+	first := consistency.Begin(staged, firstRequest)
+
+	secondRequest := httptest.NewRequest(http.MethodGet, "/", nil)
+	secondRequest.Header.Set("X-Consistency-Token", "opaque:second")
+	secondResponse := httptest.NewRecorder()
+	second := consistency.Begin(secondResponse, secondRequest)
+	authz.SetConsistencyToken(second.Request.Context(), "updated")
+	if _, err := io.WriteString(second.Writer, "ok"); err != nil {
+		t.Fatal(err)
+	}
+	second.Finish()
+
+	if got := authz.ConsistencyToken(first.Request.Context()); got != "first" {
+		t.Errorf("first request token = %q, want first", got)
+	}
+	first.Finish()
+	staged.WriteHeader(http.StatusBadGateway)
+	staged.WriteHeaderNow()
+
+	if got := firstResponse.Code; got != http.StatusBadGateway {
+		t.Errorf("first response status = %d, want %d", got, http.StatusBadGateway)
+	}
+	if got := firstResponse.Result().Header.Get("X-Consistency-Token"); got != "opaque:first" {
+		t.Errorf("first response token = %q, want opaque:first", got)
+	}
+	if got := secondResponse.Result().Header.Get("X-Consistency-Token"); got != "encoded:updated" {
+		t.Errorf("second response token = %q, want encoded:updated", got)
+	}
+}
+
 func TestConsistencyMiddlewarePublishesChangedTokenBeforeResponseCommit(t *testing.T) {
 	t.Parallel()
 
