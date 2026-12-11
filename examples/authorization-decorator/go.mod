@@ -5,10 +5,10 @@ go 1.27.4
 require (
 	github.com/gin-gonic/gin v1.11.0
 	github.com/gosoline-project/authz v0.0.0
-	github.com/gosoline-project/httpserver v0.7.0
-	github.com/gosoline-project/sqlh v0.10.0
-	github.com/gosoline-project/sqlr v0.11.0
-	github.com/justtrackio/gosoline v0.71.0
+	github.com/gosoline-project/httpserver v0.7.2-0.20261211071431-ed41413b4a7b
+	github.com/gosoline-project/sqlh v0.10.1-0.20261211071818-00fae0174d4c
+	github.com/gosoline-project/sqlr v0.11.1-0.20261211071610-4f30a7bef9b4
+	github.com/justtrackio/gosoline v0.71.4-0.20261211071134-a4ff4f6cacb1
 )
 
 require (
@@ -95,7 +95,7 @@ require (
 	github.com/google/go-querystring v1.1.0 // indirect
 	github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/gosoline-project/sqlc v0.6.0 // indirect
+	github.com/gosoline-project/sqlc v0.6.1-0.20261211071433-f6321f8f76db // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
 	github.com/hashicorp/errwrap v1.1.0 // indirect
 	github.com/hashicorp/go-multierror v1.1.1 // indirect
