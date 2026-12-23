@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/gosoline-project/authz"
+	"github.com/gosoline-project/authz/mocks"
+	"github.com/stretchr/testify/mock"
 )
 
 type testInput struct {
@@ -385,19 +387,22 @@ func TestEnforceModeReturnsDeniedErrorAndSkipsOperation(t *testing.T) {
 func TestFilterModeRemovesDeniedAndFailedCollectionItems(t *testing.T) {
 	t.Parallel()
 
-	var calls [][]authz.Check
-	evaluator := evaluatorFunc(func(_ context.Context, _ authz.Subject, checks []authz.Check) ([]authz.Decision, error) {
-		calls = append(calls, append([]authz.Check(nil), checks...))
-		if len(calls) == 1 {
-			return []authz.Decision{{Allowed: true}}, nil
-		}
-
-		return []authz.Decision{
+	evaluator := mocks.NewEvaluator(t)
+	subject := authz.Subject{Type: "user", ID: "42"}
+	mock.InOrder(
+		evaluator.EXPECT().CheckBulk(mock.Anything, subject, []authz.Check{
+			{Resource: authz.Resource{Type: "campaign", ID: "10"}, Permission: "list"},
+		}).Return([]authz.Decision{{Allowed: true}}, nil).Once(),
+		evaluator.EXPECT().CheckBulk(mock.Anything, subject, []authz.Check{
+			{Resource: authz.Resource{Type: "campaign", ID: "1"}, Permission: "read"},
+			{Resource: authz.Resource{Type: "campaign", ID: "2"}, Permission: "read"},
+			{Resource: authz.Resource{Type: "campaign", ID: "3"}, Permission: "read"},
+		}).Return([]authz.Decision{
 			{Allowed: true},
 			{Allowed: false},
 			{Err: errors.New("item decision unavailable")},
-		}, nil
-	})
+		}, nil).Once(),
+	)
 	authorizer, err := authz.NewAuthorization(evaluator, authz.WithMode(authz.Filter))
 	if err != nil {
 		t.Fatalf("NewAuthorization returned an error: %v", err)
@@ -417,15 +422,6 @@ func TestFilterModeRemovesDeniedAndFailedCollectionItems(t *testing.T) {
 	}
 	if expected := (testCollection{Results: []testItem{{ID: "1"}}}); !reflect.DeepEqual(output, expected) {
 		t.Fatalf("filter operation returned %+v, want %+v", output, expected)
-	}
-	if len(calls) != 2 {
-		t.Fatalf("evaluator received %d calls, want 2", len(calls))
-	}
-	if calls[0][0].Permission != "list" {
-		t.Fatalf("general check is %+v, want list permission", calls[0][0])
-	}
-	if len(calls[1]) != 3 || calls[1][1].Resource.ID != "2" {
-		t.Fatalf("item checks are %+v", calls[1])
 	}
 }
 

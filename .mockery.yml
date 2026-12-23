@@ -1,0 +1,9 @@
+dir: "{{.InterfaceDir}}/mocks"
+filename: "{{.InterfaceName}}.go"
+pkgname: mocks
+structname: "{{.InterfaceName}}"
+template: testify
+packages:
+  github.com/gosoline-project/authz:
+    interfaces:
+      Evaluator:
